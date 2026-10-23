@@ -11,6 +11,7 @@ class Database:
         self.db = self.client['discord_bot_db']
         self.collection = self.db['channel_mappings']
         self.sticky_collection = self.db['sticky_messages']
+        self.ping_whitelist_collection = self.db['ping_whitelists']
         
         try:
             self.client.admin.command('ping')
@@ -71,5 +72,35 @@ class Database:
             {"channel_id": channel_id}
         )
         return result.deleted_count > 0
+
+    async def is_ping_whitelisted(self, server_id, user_id):
+        document = await asyncio.to_thread(
+            self.ping_whitelist_collection.find_one,
+            {"server_id": server_id, "user_ids": user_id}
+        )
+        return document is not None
+
+    async def get_ping_whitelist(self, server_id):
+        document = await asyncio.to_thread(
+            self.ping_whitelist_collection.find_one,
+            {"server_id": server_id},
+            {"_id": 0, "user_ids": 1}
+        )
+        return document.get("user_ids", []) if document else []
+
+    async def add_ping_whitelist(self, server_id, user_id):
+        await asyncio.to_thread(
+            self.ping_whitelist_collection.update_one,
+            {"server_id": server_id},
+            {"$addToSet": {"user_ids": user_id}},
+            upsert=True
+        )
+
+    async def remove_ping_whitelist(self, server_id, user_id):
+        await asyncio.to_thread(
+            self.ping_whitelist_collection.update_one,
+            {"server_id": server_id},
+            {"$pull": {"user_ids": user_id}},
+        )
 
 db = Database()

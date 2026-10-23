@@ -1,9 +1,11 @@
+import asyncio
 import discord
 import secrets
 from typing import Optional
 from discord import app_commands
 from discord.ext import commands
 
+from src.database import db
 from src.utils import create_custom_embed
 from src.version import __version__
 from src.config import ELLEN_AVATAR_URL, STATUS_PROFILES
@@ -149,6 +151,34 @@ class Utility(commands.Cog):
         )
         await ctx.send(embed=embed)
 
+    @commands.hybrid_command(name="show-ping-whitelist", description="Hiển thị danh sách whitelist ping")
+    async def show_ping_whitelist(self, ctx):
+        if not ctx.guild:
+            await ctx.send("❌ Lệnh này chỉ có thể sử dụng trong server.")
+            return
+
+        user_ids = await db.get_ping_whitelist(ctx.guild.id)
+        if not user_ids:
+            description = "Whitelist ping hiện đang trống."
+            fields = None
+        else:
+            description = f"Tổng số người dùng: **{len(user_ids)}**"
+            fields = [
+                {
+                    "name": "Người dùng được phép ping",
+                    "value": "\n".join(f"{index}. <@{user_id}> (`{user_id}`)" for index, user_id in enumerate(user_ids, 1)),
+                    "inline": False,
+                }
+            ]
+
+        embed = create_custom_embed(
+            title="📋 Ping Whitelist",
+            description=description,
+            color=0x00ff00,
+            fields=fields,
+        )
+        await ctx.send(embed=embed)
+
     @commands.hybrid_command(name="bel", description="Kiểm tra mức độ bel của bạn hoặc người khác")
     @app_commands.describe(member="Người muốn check mức độ bel")
     async def bel_check(self, ctx, member: Optional[discord.Member] = None):
@@ -173,6 +203,48 @@ class Utility(commands.Cog):
     @app_commands.describe(member="Người muốn check độ ngu")
     async def ngu_check(self, ctx, member: Optional[discord.Member] = None):
         await self._run_status_check(ctx, "ngu", member)
+
+    @commands.hybrid_command(name="spam-ping", description="Ping một người dùng nhiều lần")
+    @app_commands.describe(
+        user="Người dùng được ping",
+        amount="Số lần ping, từ 1 đến 50",
+        interval="Khoảng cách giữa các lần ping, từ 1.0 đến 10.0 giây",
+    )
+    async def spam_ping(self, ctx, user: discord.Member, amount: int = 5, interval: float = 1.5):
+        if not ctx.guild:
+            await ctx.send("❌ Lệnh này chỉ có thể sử dụng trong server.")
+            return
+
+        if not 1 <= amount <= 50:
+            await ctx.send("❌ Số lần ping phải nằm trong khoảng từ 1 đến 50.")
+            return
+
+        if not 1.0 <= interval <= 10.0:
+            await ctx.send("❌ Khoảng cách ping phải nằm trong khoảng từ 1.0 đến 10.0 giây.")
+            return
+
+        server_id = ctx.guild.id
+        if not await db.is_ping_whitelisted(server_id, ctx.author.id):
+            await ctx.send("❌ Bạn không nằm trong whitelist nên không thể sử dụng lệnh này.")
+            return
+
+        if not await db.is_ping_whitelisted(server_id, user.id):
+            await ctx.send("❌ Người dùng này không nằm trong whitelist nên không thể bị ping.")
+            return
+
+        for ping_number in range(amount):
+            await ctx.send(user.mention)
+            if ping_number < amount - 1:
+                await asyncio.sleep(interval)
+
+    @spam_ping.error
+    async def spam_ping_error(self, ctx, error):
+        if isinstance(error, commands.MissingRequiredArgument):
+            await ctx.send("❌ Thiếu người dùng cần ping. Cách dùng: `>spam-ping @user [amount] [interval]`")
+        elif isinstance(error, commands.BadArgument):
+            await ctx.send("❌ Tham số không hợp lệ. `amount` phải là số nguyên và `interval` phải là số giây từ 1.0 đến 10.0.")
+        else:
+            await ctx.send("❌ Không thể thực hiện lệnh spam-ping. Vui lòng kiểm tra lại các tham số.")
 
 async def setup(bot):
     await bot.add_cog(Utility(bot))

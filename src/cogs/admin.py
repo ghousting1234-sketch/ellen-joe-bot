@@ -1,3 +1,4 @@
+import discord
 from discord import app_commands
 from discord.ext import commands
 
@@ -66,18 +67,38 @@ class Admin(commands.Cog):
             embed = create_custom_embed(
                 title="✅ Tree Sync Hoàn Tất",
                 description=f"Đã đồng bộ **{len(synced)}** slash commands lên Discord.\n\nSlash commands sẽ xuất hiện sau vài giây.",
-                color=0x00ff00, # green
-                thumbnail=ELLEN_AVATAR_URL
+                color=0x00ff00
             )
             await ctx.send(embed=embed)
         except Exception as e:
             embed = create_custom_embed(
                 title="❌ Lỗi Sync Tree",
                 description=f"Không thể đồng bộ: {str(e)}",
-                color=0xff0000, # red
-                thumbnail=ELLEN_AVATAR_URL
+                color=0xff0000
             )
             await ctx.send(embed=embed)
+
+    @commands.hybrid_command(name="set-ping-whitelist", description="[Admin] Thêm người dùng vào whitelist ping")
+    @app_commands.describe(user="Người dùng được phép ping")
+    @commands.has_permissions(administrator=True)
+    async def set_ping_whitelist(self, ctx, user: discord.Member):
+        if not ctx.guild:
+            await ctx.send("❌ Lệnh này chỉ có thể sử dụng trong server.")
+            return
+
+        await db.add_ping_whitelist(ctx.guild.id, user.id)
+        await ctx.send(f"✅ Đã thêm {user.mention} vào whitelist ping của server.")
+
+    @commands.hybrid_command(name="remove-ping-whitelist", description="[Admin] Xóa người dùng khỏi whitelist ping")
+    @app_commands.describe(user="Người dùng bị xóa khỏi whitelist ping")
+    @commands.has_permissions(administrator=True)
+    async def remove_ping_whitelist(self, ctx, user: discord.Member):
+        if not ctx.guild:
+            await ctx.send("❌ Lệnh này chỉ có thể sử dụng trong server.")
+            return
+
+        await db.remove_ping_whitelist(ctx.guild.id, user.id)
+        await ctx.send(f"✅ Đã xóa {user.mention} khỏi whitelist ping của server.")
 
 async def setup(bot):
     await bot.add_cog(Admin(bot))
